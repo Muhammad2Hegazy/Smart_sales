@@ -1,0 +1,4 @@
+## 2025-05-14 - Hardcoded MAC Backdoor and Insecure Password Reset
+**Vulnerability:** A hardcoded developer MAC address ('E0:0A:F6:C3:BA:FF') was found in multiple locations, allowing bypass of device registration and authentication. Additionally, an unauthenticated password reset dialog was present on the login screen.
+**Learning:** Even if a vulnerability is marked as "Fixed" in project history or memory, it may still persist or have been partially reverted. Always verify the current state of the code. Insecure features like unauthenticated password resets are often added for "convenience" but represent major security risks.
+**Prevention:** Use strictly managed device registration and ensure all sensitive operations (like password resets) require proper authorization. Avoid hardcoding any credentials or identifiers for development purposes.
