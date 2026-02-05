@@ -6,7 +6,6 @@ import 'dart:async';
 import '../../../data/models/user_model.dart';
 import '../../models/user_profile.dart';
 import '../../models/device.dart';
-import '../../models/master.dart';
 import '../../database/database_helper.dart';
 import '../../utils/mac_address_helper.dart';
 
@@ -15,9 +14,6 @@ class AuthLocalDataSource {
   static const String _keyCurrentUsername = 'auth_username';
   static const String _keyCurrentUserRole = 'auth_user_role';
   static const String _keyIsLoggedIn = 'auth_is_logged_in';
-
-  // Developer MAC address - always allowed
-  static const String _developerMacAddress = 'E0:0A:F6:C3:BA:FF';
 
   final DatabaseHelper _dbHelper;
 
@@ -122,35 +118,20 @@ class AuthLocalDataSource {
         .replaceAll(RegExp(r'[\s\-]'), ':')
         .replaceAll(RegExp(r':+'), ':');
 
-    final normalizedDeveloperMac = _developerMacAddress.toUpperCase()
-        .replaceAll(RegExp(r'[\s\-]'), ':')
-        .replaceAll(RegExp(r':+'), ':');
-
     debugPrint('Normalized detected MAC: $normalizedDetectedMac');
-    debugPrint('Normalized developer MAC: $normalizedDeveloperMac');
 
-    // Check if it's the developer's MAC address
-    bool isDeveloperMac = false;
-    if (normalizedDetectedMac == normalizedDeveloperMac) {
-      isDeveloperMac = true;
-      debugPrint('Developer MAC detected, registering device...');
-      await _ensureDeveloperDeviceRegistered(profile.userId);
+    // Not developer MAC - check if MAC address is registered in devices
+    // Try both original format and normalized format
+    Device? device = await _dbHelper.getDeviceByMacAddress(currentMacAddress);
+    if (device == null && normalizedDetectedMac != currentMacAddress.toUpperCase()) {
+      device = await _dbHelper.getDeviceByMacAddress(normalizedDetectedMac);
     }
 
-    if (!isDeveloperMac) {
-      // Not developer MAC - check if MAC address is registered in devices
-      // Try both original format and normalized format
-      Device? device = await _dbHelper.getDeviceByMacAddress(currentMacAddress);
-      if (device == null && normalizedDetectedMac != currentMacAddress.toUpperCase()) {
-        device = await _dbHelper.getDeviceByMacAddress(normalizedDetectedMac);
-      }
-
-      if (device == null) {
-        debugPrint('Device not found in database. MAC: $currentMacAddress');
-        throw Exception('Device not authorized. Please contact administrator to register this device.');
-      }
-      debugPrint('Device found in database: ${device.deviceName}');
+    if (device == null) {
+      debugPrint('Device not found in database. MAC: $currentMacAddress');
+      throw Exception('Device not authorized. Please contact administrator to register this device.');
     }
+    debugPrint('Device found in database: ${device.deviceName}');
 
     debugPrint('Saving user session...');
     final prefs = await SharedPreferences.getInstance().timeout(
@@ -175,48 +156,6 @@ class AuthLocalDataSource {
       createdAt: profile.createdAt,
       updatedAt: profile.updatedAt,
     );
-  }
-
-  /// Ensure developer device is always registered
-  Future<void> _ensureDeveloperDeviceRegistered(String userId) async {
-    try {
-      // Check if developer device already exists
-      final existingDevice = await _dbHelper.getDeviceByMacAddress(_developerMacAddress);
-      if (existingDevice != null) {
-        return; // Already registered
-      }
-
-      // Get or create master
-      final master = await _dbHelper.getMaster();
-      String masterDeviceId;
-
-      if (master == null) {
-        // Create master if it doesn't exist
-        masterDeviceId = DateTime.now().millisecondsSinceEpoch.toString();
-        final newMaster = Master(
-          masterDeviceId: masterDeviceId,
-          masterName: 'Master Device',
-          userId: userId,
-          createdAt: DateTime.now(),
-        );
-        await _dbHelper.insertMaster(newMaster);
-      } else {
-        masterDeviceId = master.masterDeviceId;
-      }
-
-      // Register developer device
-      final device = Device(
-        deviceId: DateTime.now().millisecondsSinceEpoch.toString(),
-        deviceName: 'DEV',
-        masterDeviceId: masterDeviceId,
-        isMaster: false,
-        lastSeenAt: DateTime.now(),
-        macAddress: _developerMacAddress,
-      );
-      await _dbHelper.insertDevice(device);
-    } catch (e) {
-      debugPrint('Error ensuring developer device registered: $e');
-    }
   }
 
   Future<void> signOut() async {
